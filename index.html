@@ -1,0 +1,901 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Mini Farm Island 3D</title>
+    <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@300;400;600;700&display=swap" rel="stylesheet">
+    
+    <style>
+        :root {
+            --glass-bg: rgba(255, 255, 255, 0.25);
+            --glass-border: rgba(255, 255, 255, 0.5);
+            --glass-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.2);
+            --primary: #4CAF50;
+            --accent: #FF9800;
+            --danger: #F44336;
+        }
+
+        body, html {
+            margin: 0; padding: 0; width: 100%; height: 100%;
+            font-family: 'Kanit', sans-serif; overflow: hidden;
+            background-color: #87CEEB;
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: none;
+        }
+
+        #game-canvas { display: block; width: 100%; height: 100%; outline: none; }
+
+        /* --- Glassmorphism UI --- */
+        .glass-panel {
+            background: var(--glass-bg);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid var(--glass-border);
+            border-radius: 15px;
+            box-shadow: var(--glass-shadow);
+            color: #fff;
+            text-shadow: 1px 1px 2px rgba(0,0,0,0.6);
+        }
+
+        /* --- HUD --- */
+        #hud { position: absolute; top: 15px; left: 15px; padding: 10px 20px; display: flex; gap: 15px; font-size: 1.1rem; z-index: 10; flex-wrap: wrap; max-width: 70vw; }
+        .hud-item { display: flex; align-items: center; gap: 5px; font-weight: 600; background: rgba(0,0,0,0.2); padding: 5px 12px; border-radius: 20px; }
+        
+        .btn-sell { 
+            position: absolute; top: 15px; right: 15px; background: var(--accent); color: white; 
+            font-size: 1rem; padding: 10px 20px; border: 2px solid white; border-radius: 12px; 
+            cursor: pointer; font-family: 'Kanit'; font-weight: bold; box-shadow: var(--glass-shadow); 
+            transition: transform 0.2s; z-index: 10;
+        }
+        .btn-sell:active { transform: scale(0.95); }
+
+        /* --- Shop Panel --- */
+        #shop-panel { 
+            position: absolute; bottom: 15px; left: 50%; transform: translateX(-50%); 
+            padding: 15px; width: 90%; max-width: 600px; display: flex; flex-direction: column; gap: 10px; z-index: 10;
+        }
+        .tabs { display: flex; gap: 10px; margin-bottom: 5px; }
+        .tab-btn { flex: 1; padding: 8px; background: rgba(0,0,0,0.3); border: 1px solid rgba(255,255,255,0.2); color: white; border-radius: 8px; cursor: pointer; font-family: 'Kanit'; font-size: 1rem; transition: 0.2s; }
+        .tab-btn.active { background: var(--primary); font-weight: 600; border-color: white; }
+        
+        .shop-items { display: flex; gap: 10px; overflow-x: auto; padding-bottom: 5px; scrollbar-width: none; }
+        .shop-items::-webkit-scrollbar { display: none; }
+        
+        .item-card { 
+            background: rgba(0,0,0,0.3); padding: 10px; border-radius: 10px; text-align: center; 
+            cursor: pointer; border: 2px solid transparent; transition: 0.2s; flex: 1; min-width: 110px; 
+        }
+        .item-card.selected { border-color: #FFF; background: rgba(255,255,255,0.3); transform: translateY(-3px); }
+        .item-card h3 { margin: 5px 0; font-size: 1rem; }
+        .item-card p { margin: 0; font-size: 0.8rem; opacity: 0.9; }
+        .item-card button { margin-top: 8px; width: 100%; padding: 6px; border-radius: 6px; border: 1px solid white; cursor: pointer; font-family: 'Kanit'; font-weight: bold; }
+
+        /* --- Start Screen & Modals --- */
+        #start-screen { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.7); display: flex; flex-direction: column; justify-content: center; align-items: center; z-index: 1000; color: white; cursor: pointer; backdrop-filter: blur(8px); text-align: center; padding: 20px; box-sizing: border-box; }
+        #start-screen h1 { font-size: 3rem; margin-bottom: 10px; text-shadow: 0 4px 10px rgba(0,0,0,0.5); }
+        
+        #quiz-modal { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%) scale(0.9); opacity: 0; pointer-events: none; padding: 25px; text-align: center; z-index: 50; transition: 0.3s; width: 90%; max-width: 350px; }
+        #quiz-modal.active { opacity: 1; pointer-events: all; transform: translate(-50%, -50%) scale(1); }
+        #quiz-modal h2 { margin: 10px 0 20px 0; font-size: 2.2rem; }
+        .quiz-choices { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+        .quiz-btn { background: rgba(0,0,0,0.4); border: 2px solid white; padding: 15px; font-size: 1.5rem; color: white; border-radius: 12px; cursor: pointer; font-family: 'Kanit'; font-weight: bold; transition: 0.2s; }
+        .quiz-btn:active { background: white; color: black; transform: scale(0.95); }
+
+        /* --- 3D HTML Overlays --- */
+        #html-layer { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; overflow: hidden; z-index: 5; }
+        
+        .plot-progress { position: absolute; width: 50px; height: 10px; background: rgba(0,0,0,0.6); border-radius: 5px; border: 2px solid white; transform: translate(-50%, -50%); display: none; box-shadow: 0 2px 5px rgba(0,0,0,0.5); }
+        .plot-progress-fill { width: 0%; height: 100%; background: #4CAF50; border-radius: 3px; transition: width 0.2s linear; }
+        
+        .robot-label { position: absolute; background: rgba(0,0,0,0.7); color: white; padding: 5px 12px; border-radius: 20px; font-weight: bold; border: 2px solid white; transform: translate(-50%, -50%); white-space: nowrap; pointer-events: auto; cursor: pointer; transition: 0.2s; box-shadow: 0 4px 8px rgba(0,0,0,0.3); font-size: 0.9rem; }
+        
+        .floating-text { position: absolute; font-weight: bold; font-size: 1.5rem; color: white; text-shadow: 2px 2px 4px rgba(0,0,0,0.8); pointer-events: none; animation: floatUp 1.5s cubic-bezier(0.25, 1, 0.5, 1) forwards; transform: translate(-50%, -50%); z-index: 100; text-align: center; }
+        
+        @keyframes floatUp { 0% { opacity: 1; transform: translate(-50%, 0) scale(1); } 100% { opacity: 0; transform: translate(-50%, -80px) scale(1.2); } }
+
+        /* --- Responsive Tweaks --- */
+        @media (max-width: 600px) {
+            #start-screen h1 { font-size: 2.2rem; }
+            #hud { top: 10px; left: 10px; right: 10px; max-width: 100%; justify-content: center; padding: 10px; }
+            .btn-sell { top: auto; bottom: 220px; right: 50%; transform: translateX(50%); width: auto; font-size: 0.9rem; padding: 8px 15px; }
+            .btn-sell:active { transform: translateX(50%) scale(0.95); }
+            #shop-panel { bottom: 10px; width: 95%; padding: 10px; }
+            .item-card h3 { font-size: 0.9rem; }
+            .item-card p { font-size: 0.75rem; }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- ไลบรารีหลัก -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+
+    <!-- หน้าจอเริ่มเกม -->
+    <div id="start-screen" onclick="startGame()">
+        <h1>Mini Farm Island 3D</h1>
+        <h2>🌱 ปลูกผักบนเกาะลอยฟ้า 💦</h2>
+        <p>แตะที่หน้าจอเพื่อเริ่มเกม (เปิดระบบเสียง)</p>
+    </div>
+
+    <!-- UI หลัก -->
+    <div id="hud" class="glass-panel">
+        <div class="hud-item">💰 <span id="money-display">100</span></div>
+        <div class="hud-item">🍅 <span id="inv-tomato">0</span></div>
+        <div class="hud-item">🥕 <span id="inv-carrot">0</span></div>
+        <div class="hud-item">🥬 <span id="inv-cabbage">0</span></div>
+    </div>
+
+    <button class="btn-sell glass-panel" onclick="sellAll()">ขายผลผลิตทั้งหมด 💸</button>
+
+    <!-- ร้านค้า -->
+    <div id="shop-panel" class="glass-panel">
+        <div class="tabs">
+            <button class="tab-btn active" onclick="switchTab('seeds')">เมล็ดพันธุ์ 🌱</button>
+            <button class="tab-btn" onclick="switchTab('build')">ก่อสร้าง 🔨</button>
+        </div>
+        
+        <div id="tab-seeds" class="shop-items">
+            <div class="item-card selected" onclick="selectSeed('tomato')" id="card-tomato">
+                <h3>มะเขือเทศ</h3>
+                <p>โต 30วิ | ทุน 10</p>
+                <p>ขาย 15</p>
+            </div>
+            <div class="item-card" onclick="selectSeed('carrot')" id="card-carrot">
+                <h3>แครอท</h3>
+                <p>โต 60วิ | ทุน 20</p>
+                <p>ขาย 50</p>
+            </div>
+            <div class="item-card" onclick="selectSeed('cabbage')" id="card-cabbage">
+                <h3>กะหล่ำปลี</h3>
+                <p>โต 120วิ | ทุน 50</p>
+                <p>ขาย 150</p>
+            </div>
+        </div>
+
+        <div id="tab-build" class="shop-items" style="display: none;">
+            <div class="item-card">
+                <h3>ขยายแปลงผัก</h3>
+                <p>ปลดล็อคเพิ่ม 1 ช่อง</p>
+                <p id="plots-count">(6/20)</p>
+                <button onclick="buyPlot()" style="background:var(--primary); color:white;">ซื้อ 300 💰</button>
+            </div>
+            <div class="item-card">
+                <h3>ต่อเติมบ้าน</h3>
+                <p id="house-upgrade-desc">อัปเกรดเป็นระดับ 2</p>
+                <p id="house-level-disp">(Lv. 1)</p>
+                <button onclick="upgradeHouse()" style="background:var(--accent); color:white;" id="btn-house-upgrade">ซื้อ 300 💰</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal คำถามหุ่นยนต์ -->
+    <div id="quiz-modal" class="glass-panel">
+        <div style="font-size: 1.2rem; font-weight: 600;">หุ่นยนต์ช่วยรดน้ำ! 🤖💦</div>
+        <p style="margin:5px 0;">ตอบถูกรับบัฟรดน้ำ (เวลาเดินเร็ว x1.5)</p>
+        <h2 id="quiz-question">12 x 5 = ?</h2>
+        <div class="quiz-choices" id="quiz-choices-container">
+            <!-- ปล่อยว่างไว้ JS จะสร้างปุ่ม -->
+        </div>
+    </div>
+
+    <!-- เลเยอร์ HTML สำหรับ UI บน 3D -->
+    <div id="html-layer">
+        <div id="robot-label" class="robot-label" onclick="openQuiz()">QUIZ 🤖</div>
+    </div>
+
+    <script>
+        // --- 1. GAME STATE ---
+        const GAME = {
+            money: 100,
+            inventory: { tomato: 0, carrot: 0, cabbage: 0 },
+            prices: {
+                tomato: { cost: 10, sell: 15, time: 30 },
+                carrot: { cost: 20, sell: 50, time: 60 },
+                cabbage: { cost: 50, sell: 150, time: 120 }
+            },
+            houseCosts: { 2: 300, 3: 800, 4: 1300, 5: 3000 },
+            activePlots: 6,
+            maxPlots: 20,
+            houseLevel: 1,
+            selectedSeed: 'tomato',
+            robot: { state: 'normal', timer: 0 }, 
+            isQuizOpen: false,
+            quizAnswer: 0
+        };
+
+        let isGameStarted = false;
+
+        // --- 2. AUDIO SYSTEM (Tone.js) ---
+        const synths = {};
+        function initAudio() {
+            if (Tone.context.state !== 'running') Tone.start();
+            synths.pop = new Tone.Synth({ oscillator: { type: "sine" }, envelope: { attack: 0.01, decay: 0.2, sustain: 0, release: 0.1 } }).toDestination();
+            synths.harvest = new Tone.PolySynth(Tone.Synth).toDestination();
+            synths.harvest.set({ envelope: { attack: 0.05, decay: 0.2, sustain: 0.2, release: 1 }});
+            synths.error = new Tone.MembraneSynth().toDestination();
+            synths.coin = new Tone.Synth({ oscillator: { type: "square" }, envelope: { attack: 0.02, decay: 0.1, sustain: 0, release: 0.5 } }).toDestination();
+            synths.magic = new Tone.FMSynth().toDestination();
+        }
+
+        function playSFX(type) {
+            if(!synths.pop) return;
+            const now = Tone.now();
+            try {
+                switch(type) {
+                    case 'plant': synths.pop.triggerAttackRelease("D5", "16n"); break;
+                    case 'harvest': synths.harvest.triggerAttackRelease(["E5", "G5", "C6"], "8n"); break;
+                    case 'error': synths.error.triggerAttackRelease("C2", "8n"); break;
+                    case 'sell': synths.coin.triggerAttackRelease("B5", "16n", now); synths.coin.triggerAttackRelease("E6", "8n", now + 0.1); break;
+                    case 'correct': synths.magic.triggerAttackRelease("C5", "4n"); break;
+                    case 'wrong': synths.error.triggerAttackRelease("G1", "4n"); break;
+                    case 'upgrade': synths.harvest.triggerAttackRelease(["C4", "E4", "G4", "C5"], "4n"); break;
+                }
+            } catch(e) {} // กันบัคเสียงค้าง
+        }
+
+        // --- 3. THREE.JS SETUP ---
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x87CEEB);
+        scene.fog = new THREE.Fog(0x87CEEB, 40, 100);
+
+        const camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.1, 1000);
+        
+        // ปรับกล้องเริ่มต้นให้เหมาะกับมือถือหรือคอม
+        if(window.innerWidth < 600) camera.position.set(0, 35, 45);
+        else camera.position.set(0, 30, 40);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2)); // ลดภาระมือถือ
+        document.body.appendChild(renderer.domElement);
+
+        const controls = new THREE.OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.05;
+        controls.maxPolarAngle = Math.PI / 2 - 0.1; // ห้ามมุดดิน
+        controls.minDistance = 15;
+        controls.maxDistance = 70;
+        
+        // จัดการสถานะการลาก (เพื่อแยกระหว่างการคลิกปลูกผัก กับการหมุนกล้อง)
+        let isDragging = false;
+        controls.addEventListener('start', () => isDragging = false);
+        controls.addEventListener('change', () => isDragging = true);
+
+        // แสงสว่าง
+        const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
+        scene.add(ambientLight);
+        
+        const dirLight = new THREE.DirectionalLight(0xffdfb0, 0.85);
+        dirLight.position.set(20, 50, 20);
+        dirLight.castShadow = true;
+        dirLight.shadow.mapSize.width = 1024;
+        dirLight.shadow.mapSize.height = 1024;
+        dirLight.shadow.camera.left = -40;
+        dirLight.shadow.camera.right = 40;
+        dirLight.shadow.camera.top = 40;
+        dirLight.shadow.camera.bottom = -40;
+        scene.add(dirLight);
+
+        // --- 4. GAME OBJECTS & MATERIALS ---
+        const interactables = [];
+        const plotsData = []; 
+        let water, islandGroup, houseGroup, robotMesh, chimneyPos = null;
+        const trees = [];
+        const particles = [];
+
+        // Materials
+        const matGrass = new THREE.MeshLambertMaterial({ color: 0x8BC34A, flatShading: true });
+        const matSand = new THREE.MeshLambertMaterial({ color: 0xE6C280, flatShading: true });
+        const matWood = new THREE.MeshLambertMaterial({ color: 0x8D6E63, flatShading: true });
+        const matLeaves = new THREE.MeshLambertMaterial({ color: 0x4CAF50, flatShading: true });
+        const matDirt = new THREE.MeshLambertMaterial({ color: 0x795548, flatShading: true });
+        const matWater = new THREE.MeshPhongMaterial({ color: 0x29B6F6, transparent: true, opacity: 0.8, flatShading: true, shininess: 90 });
+        const matWall = new THREE.MeshLambertMaterial({ color: 0xFFFFFF, flatShading: true });
+        const matRoof = new THREE.MeshLambertMaterial({ color: 0xE53935, flatShading: true });
+        
+        const matTomato = new THREE.MeshLambertMaterial({ color: 0xF44336, flatShading: true });
+        const matCarrot = new THREE.MeshLambertMaterial({ color: 0xFF9800, flatShading: true });
+        const matCabbage = new THREE.MeshLambertMaterial({ color: 0xAED581, flatShading: true });
+
+        function createEnvironment() {
+            // น้ำทะเล
+            const waterGeo = new THREE.PlaneGeometry(200, 200, 40, 40);
+            waterGeo.rotateX(-Math.PI / 2);
+            water = new THREE.Mesh(waterGeo, matWater);
+            water.position.y = -2;
+            water.receiveShadow = true;
+            scene.add(water);
+
+            // เกาะหลัก (ทรงกระบอก 2 ชั้น)
+            islandGroup = new THREE.Group();
+            const top = new THREE.Mesh(new THREE.CylinderGeometry(25, 22, 4, 40), matGrass);
+            top.receiveShadow = true;
+            top.castShadow = true;
+            const bottom = new THREE.Mesh(new THREE.CylinderGeometry(22, 12, 8, 40), matSand);
+            bottom.position.y = -6;
+            islandGroup.add(top, bottom);
+            scene.add(islandGroup);
+
+            // บ่อน้ำ
+            const well = new THREE.Group();
+            const wBase = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.5, 2.5, 8), new THREE.MeshLambertMaterial({color:0x9E9E9E, flatShading:true}));
+            wBase.position.y = 3.25;
+            wBase.castShadow = true;
+            const wP1 = new THREE.Mesh(new THREE.BoxGeometry(0.3, 4, 0.3), matWood); wP1.position.set(-1.3, 5.5, 0);
+            const wP2 = new THREE.Mesh(new THREE.BoxGeometry(0.3, 4, 0.3), matWood); wP2.position.set(1.3, 5.5, 0);
+            const wRoof = new THREE.Mesh(new THREE.ConeGeometry(2.5, 2, 4), matWood); 
+            wRoof.position.y = 8; wRoof.rotation.y = Math.PI/4; wRoof.castShadow = true;
+            well.add(wBase, wP1, wP2, wRoof);
+            well.position.set(16, 0, -8);
+            scene.add(well);
+
+            // ต้นไม้รอบเกาะ
+            const trunkGeo = new THREE.CylinderGeometry(0.6, 0.8, 4, 6);
+            const leavesGeo = new THREE.IcosahedronGeometry(2.5, 0);
+            for(let i = 0; i < 12; i++) {
+                const angle = (i / 12) * Math.PI * 2 + (Math.random()*0.5);
+                const radius = 21 + Math.random() * 2;
+                const x = Math.cos(angle) * radius;
+                const z = Math.sin(angle) * radius;
+                
+                // เว้นที่ให้กล้องและบ้าน
+                if(z > 15 && x > -10 && x < 10) continue;
+                if(z < -10 && x > -10 && x < 5) continue;
+
+                const tree = new THREE.Group();
+                const trunk = new THREE.Mesh(trunkGeo, matWood); trunk.position.y = 4; trunk.castShadow = true;
+                const leaves = new THREE.Mesh(leavesGeo, matLeaves); leaves.position.y = 7; leaves.castShadow = true;
+                tree.add(trunk, leaves);
+                tree.position.set(x, 0, z);
+                
+                const scale = 0.7 + Math.random() * 0.6;
+                tree.scale.set(scale, scale, scale);
+                scene.add(tree);
+                trees.push({ mesh: tree, offset: Math.random() * 100 });
+            }
+
+            // หุ่นยนต์
+            robotMesh = new THREE.Group();
+            const rBody = new THREE.Mesh(new THREE.BoxGeometry(2, 2.5, 1.5), new THREE.MeshLambertMaterial({color: 0xE0E0E0})); rBody.position.y = 3.5; rBody.castShadow = true;
+            const rHead = new THREE.Mesh(new THREE.BoxGeometry(1.6, 1.6, 1.6), new THREE.MeshLambertMaterial({color: 0xFAFAFA})); rHead.position.y = 5.8; rHead.castShadow = true;
+            const rEye = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.4, 0.2), new THREE.MeshLambertMaterial({color: 0x00E5FF})); rEye.position.set(0, 6, 0.85);
+            const rAntenna = new THREE.Mesh(new THREE.CylinderGeometry(0.1,0.1, 1), new THREE.MeshLambertMaterial({color: 0xFF5252})); rAntenna.position.y = 7;
+            
+            robotMesh.add(rBody, rHead, rEye, rAntenna);
+            robotMesh.position.set(-16, 0, 5); // ฝั่งซ้าย
+            robotMesh.rotation.y = Math.PI / 3;
+            scene.add(robotMesh);
+
+            // Hitbox ล่องหนให้หุ่นยนต์คลิกง่ายขึ้น
+            const robotHitbox = new THREE.Mesh(new THREE.BoxGeometry(4, 8, 4), new THREE.MeshBasicMaterial({visible:false}));
+            robotHitbox.position.copy(robotMesh.position); robotHitbox.position.y = 4;
+            robotHitbox.userData = { type: 'robot' };
+            scene.add(robotHitbox);
+            interactables.push(robotHitbox);
+
+            buildHouse(1);
+            createPlots();
+        }
+
+        function buildHouse(level) {
+            if(houseGroup) scene.remove(houseGroup);
+            houseGroup = new THREE.Group();
+            houseGroup.position.set(-2, 0, -12);
+            chimneyPos = null;
+
+            const makeBox = (w,h,d,y,x,z) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w,h,d), matWall); m.position.set(x||0, y, z||0); m.castShadow=true; return m; }
+            const makeRoof = (geo,y,x,z,rot) => { const m = new THREE.Mesh(geo, matRoof); m.position.set(x||0, y, z||0); if(rot) m.rotation.y = rot; m.castShadow=true; return m; }
+            const makeChimney = (x,y,z) => { const m = new THREE.Mesh(new THREE.BoxGeometry(1.2, 4, 1.2), new THREE.MeshLambertMaterial({color:0x9E9E9E})); m.position.set(x,y,z); m.castShadow=true; chimneyPos = new THREE.Vector3(x-2, y+2, z-12); return m; }
+
+            if (level === 1) {
+                houseGroup.add(makeBox(7, 5, 6, 4.5));
+                houseGroup.add(makeRoof(new THREE.ConeGeometry(5.5, 4, 4), 9, 0, 0, Math.PI/4));
+                houseGroup.add(makeChimney(-2, 8, -1.5));
+            } 
+            else if (level === 2) {
+                houseGroup.add(makeBox(9, 6, 7, 5));
+                houseGroup.add(makeRoof(new THREE.CylinderGeometry(0.1, 7, 5, 4), 10.5, 0, 0, Math.PI/4));
+                houseGroup.add(makeChimney(-3, 10, -2));
+            }
+            else if (level === 3) {
+                houseGroup.add(makeBox(10, 7, 7, 5.5));
+                houseGroup.add(makeBox(6, 6, 6, 5, 6, 2)); // Wing
+                houseGroup.add(makeRoof(new THREE.CylinderGeometry(0.1, 7.5, 6, 4), 12, 0, 0, Math.PI/4));
+                houseGroup.add(makeRoof(new THREE.CylinderGeometry(0.1, 5, 4, 4), 10, 6, 2, Math.PI/4));
+                houseGroup.add(makeChimney(-3, 11, -2));
+            }
+            else if (level === 4) {
+                // 2 ชั้น
+                houseGroup.add(makeBox(10, 11, 8, 7.5));
+                houseGroup.add(makeBox(6, 6, 6, 5, 7, 1)); // Wing 1
+                houseGroup.add(makeBox(6, 6, 6, 5, -7, 1)); // Wing 2
+                houseGroup.add(makeRoof(new THREE.CylinderGeometry(0.1, 8, 6, 4), 16, 0, 0, Math.PI/4));
+                houseGroup.add(makeRoof(new THREE.CylinderGeometry(0.1, 5, 4, 4), 10, 7, 1, Math.PI/4));
+                houseGroup.add(makeRoof(new THREE.CylinderGeometry(0.1, 5, 4, 4), 10, -7, 1, Math.PI/4));
+                houseGroup.add(makeChimney(-3, 15, -2));
+            }
+            else if (level === 5) {
+                // คฤหาสน์
+                houseGroup.add(makeBox(12, 12, 9, 8)); // Main
+                houseGroup.add(makeBox(7, 16, 7, 10, -8, -1)); // Tower Left
+                houseGroup.add(makeBox(7, 16, 7, 10, 8, -1)); // Tower Right
+                houseGroup.add(makeRoof(new THREE.CylinderGeometry(0.1, 9, 7, 4), 17.5, 0, 0, Math.PI/4));
+                houseGroup.add(makeRoof(new THREE.ConeGeometry(6, 8, 4), 22, -8, -1, Math.PI/4));
+                houseGroup.add(makeRoof(new THREE.ConeGeometry(6, 8, 4), 22, 8, -1, Math.PI/4));
+                houseGroup.add(makeChimney(0, 18, -2));
+            }
+
+            scene.add(houseGroup);
+        }
+
+        function createPlots() {
+            const plotGeo = new THREE.BoxGeometry(3.2, 0.3, 3.2);
+            const htmlLayer = document.getElementById('html-layer');
+            let index = 0;
+            
+            // 20 แปลง (5 คอลัมน์ x 4 แถว)
+            const cols = 5; const rows = 4;
+            const spacing = 3.6;
+            const startX = -((cols-1)*spacing)/2 + 2; // Offset นิดหน่อยให้บาลานซ์กับหุ่นยนต์
+            const startZ = 2;
+
+            for(let row = 0; row < rows; row++) {
+                for(let col = 0; col < cols; col++) {
+                    const plot = new THREE.Mesh(plotGeo, matDirt);
+                    plot.position.set(startX + col * spacing, 2.1, startZ + row * spacing);
+                    plot.receiveShadow = true;
+                    
+                    const isActive = index < GAME.activePlots;
+                    plot.userData = { id: index, type: 'plot', active: isActive };
+                    plot.visible = isActive;
+                    
+                    scene.add(plot);
+                    interactables.push(plot);
+
+                    // สร้าง UI หลอดโหลด
+                    const pCont = document.createElement('div');
+                    pCont.className = 'plot-progress';
+                    const pFill = document.createElement('div');
+                    pFill.className = 'plot-progress-fill';
+                    pCont.appendChild(pFill);
+                    htmlLayer.appendChild(pCont);
+
+                    plotsData.push({
+                        mesh: plot, cropMesh: null,
+                        state: 'empty', cropType: null, progress: 0,
+                        htmlCont: pCont, htmlFill: pFill
+                    });
+                    
+                    index++;
+                }
+            }
+        }
+
+        function getCropMesh(type) {
+            let geo;
+            if(type === 'tomato') geo = new THREE.IcosahedronGeometry(1.2, 1);
+            else if(type === 'carrot') { geo = new THREE.ConeGeometry(0.8, 2.5, 6); geo.translate(0, 1.25, 0); }
+            else geo = new THREE.IcosahedronGeometry(1.5, 0); // cabbage
+            
+            const mat = type === 'tomato' ? matTomato : type === 'carrot' ? matCarrot : matCabbage;
+            const mesh = new THREE.Mesh(geo, mat);
+            mesh.castShadow = true;
+            return mesh;
+        }
+
+        // --- 5. INTERACTION LOGIC ---
+        const raycaster = new THREE.Raycaster();
+        const mouse = new THREE.Vector2();
+
+        function handlePointer(event) {
+            if(!isGameStarted || isDragging || GAME.isQuizOpen) return;
+            // ป้องกันการคลิกโดน UI (เช็คจาก target)
+            if(event.target.tagName === 'BUTTON' || event.target.closest('.glass-panel')) return;
+            if(event.target.id === 'start-screen') return;
+
+            let clientX = event.clientX;
+            let clientY = event.clientY;
+            
+            // รองรับ Touch
+            if (event.changedTouches) {
+                clientX = event.changedTouches[0].clientX;
+                clientY = event.changedTouches[0].clientY;
+            }
+
+            mouse.x = (clientX / window.innerWidth) * 2 - 1;
+            mouse.y = -(clientY / window.innerHeight) * 2 + 1;
+
+            raycaster.setFromCamera(mouse, camera);
+            const intersects = raycaster.intersectObjects(interactables);
+
+            if(intersects.length > 0) {
+                const obj = intersects[0].object;
+                if(obj.userData.type === 'plot' && obj.userData.active) {
+                    processPlot(obj.userData.id, clientX, clientY);
+                } else if(obj.userData.type === 'robot') {
+                    if(GAME.robot.state === 'normal') openQuiz();
+                    else showFloatingText("กำลังซ่อมแซม...", clientX, clientY, "#F44336");
+                }
+            }
+        }
+
+        window.addEventListener('click', handlePointer);
+        window.addEventListener('touchend', (e) => {
+            if(!isDragging) handlePointer(e);
+        });
+
+        function processPlot(id, x, y) {
+            const p = plotsData[id];
+            
+            if(p.state === 'empty') {
+                const cost = GAME.prices[GAME.selectedSeed].cost;
+                if(GAME.money >= cost) {
+                    GAME.money -= cost;
+                    updateHUD();
+                    playSFX('plant');
+                    showFloatingText(`-${cost}`, x, y, "#F44336");
+                    
+                    p.state = 'growing';
+                    p.cropType = GAME.selectedSeed;
+                    p.progress = 0;
+                    
+                    const cMesh = getCropMesh(GAME.selectedSeed);
+                    cMesh.position.copy(p.mesh.position);
+                    cMesh.position.y += 0.2;
+                    cMesh.scale.set(0.1, 0.1, 0.1);
+                    scene.add(cMesh);
+                    p.cropMesh = cMesh;
+                    
+                    p.htmlCont.style.display = 'block';
+                    p.htmlFill.style.width = '0%';
+                } else {
+                    playSFX('error');
+                    showFloatingText("เงินไม่พอ!", x, y, "#F44336");
+                }
+            } 
+            else if(p.state === 'ready') {
+                GAME.inventory[p.cropType]++;
+                updateHUD();
+                playSFX('harvest');
+                
+                scene.remove(p.cropMesh);
+                p.cropMesh = null;
+                p.state = 'empty';
+                p.cropType = null;
+                
+                showFloatingText("+1 เข้าคลัง", x, y, "#4CAF50");
+                spawnParticle('leaf', p.mesh.position.x, p.mesh.position.y + 1, p.mesh.position.z);
+            }
+        }
+
+        // --- 6. UI FUNCTIONS ---
+        function startGame() {
+            initAudio();
+            document.getElementById('start-screen').style.display = 'none';
+            isGameStarted = true;
+        }
+
+        function updateHUD() {
+            document.getElementById('money-display').innerText = GAME.money;
+            document.getElementById('inv-tomato').innerText = GAME.inventory.tomato;
+            document.getElementById('inv-carrot').innerText = GAME.inventory.carrot;
+            document.getElementById('inv-cabbage').innerText = GAME.inventory.cabbage;
+        }
+
+        function selectSeed(type) {
+            GAME.selectedSeed = type;
+            document.querySelectorAll('.item-card').forEach(c => c.classList.remove('selected'));
+            document.getElementById(`card-${type}`).classList.add('selected');
+        }
+
+        function switchTab(tab) {
+            document.getElementById('tab-seeds').style.display = tab === 'seeds' ? 'flex' : 'none';
+            document.getElementById('tab-build').style.display = tab === 'build' ? 'flex' : 'none';
+            document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.remove('active'));
+            event.target.classList.add('active');
+        }
+
+        function sellAll() {
+            let total = (GAME.inventory.tomato * GAME.prices.tomato.sell) + 
+                        (GAME.inventory.carrot * GAME.prices.carrot.sell) + 
+                        (GAME.inventory.cabbage * GAME.prices.cabbage.sell);
+            
+            if(total > 0) {
+                GAME.money += total;
+                GAME.inventory = { tomato: 0, carrot: 0, cabbage: 0 };
+                updateHUD();
+                playSFX('sell');
+                showFloatingText(`+${total} 💰`, window.innerWidth/2, window.innerHeight/2, "#FFC107");
+            } else {
+                playSFX('error');
+                showFloatingText("ไม่มีผลผลิต!", window.innerWidth/2, window.innerHeight/2, "#F44336");
+            }
+        }
+
+        function buyPlot() {
+            if(GAME.activePlots >= GAME.maxPlots) {
+                playSFX('error'); showFloatingText("เต็มแล้ว!", window.innerWidth/2, window.innerHeight/2, "#F44336");
+                return;
+            }
+            if(GAME.money >= 300) {
+                GAME.money -= 300;
+                const p = plotsData[GAME.activePlots];
+                p.mesh.visible = true;
+                p.mesh.userData.active = true;
+                GAME.activePlots++;
+                updateHUD();
+                playSFX('upgrade');
+                showFloatingText("ขยายแปลง!", window.innerWidth/2, window.innerHeight/2, "#4CAF50");
+                document.getElementById('plots-count').innerText = `(${GAME.activePlots}/${GAME.maxPlots})`;
+            } else playSFX('error');
+        }
+
+        function upgradeHouse() {
+            const nextLevel = GAME.houseLevel + 1;
+            if(nextLevel > 5) {
+                playSFX('error'); return;
+            }
+            const cost = GAME.houseCosts[nextLevel];
+            if(GAME.money >= cost) {
+                GAME.money -= cost;
+                GAME.houseLevel = nextLevel;
+                buildHouse(nextLevel);
+                updateHUD();
+                playSFX('upgrade');
+                
+                const btn = document.getElementById('btn-house-upgrade');
+                const desc = document.getElementById('house-upgrade-desc');
+                document.getElementById('house-level-disp').innerText = `(Lv. ${nextLevel})`;
+                
+                if(nextLevel < 5) {
+                    desc.innerText = `อัปเกรดเป็นระดับ ${nextLevel+1}`;
+                    btn.innerText = `ซื้อ ${GAME.houseCosts[nextLevel+1]} 💰`;
+                } else {
+                    desc.innerText = "ระดับสูงสุดแล้ว";
+                    btn.style.display = 'none';
+                }
+                showFloatingText("บ้านหลังใหม่!", window.innerWidth/2, window.innerHeight/2, "#4CAF50");
+            } else playSFX('error');
+        }
+
+        // --- 7. MATH QUIZ SYSTEM ---
+        function openQuiz() {
+            GAME.isQuizOpen = true;
+            
+            // สุ่มเลข 2 หลัก คูน 1 หรือ 2 หลัก (ให้เด็กประถมทำได้ไม่ยากเกิน)
+            const a = Math.floor(Math.random() * 89) + 10; // 10-99
+            const b = Math.floor(Math.random() * 9) + 2;   // 2-10
+            GAME.quizAnswer = a * b;
+            
+            document.getElementById('quiz-question').innerText = `${a} x ${b} = ?`;
+            
+            const choices = [GAME.quizAnswer];
+            while(choices.length < 4) {
+                // หลอกใกล้ๆ
+                const offset = (Math.floor(Math.random() * 5) + 1) * (Math.random() < 0.5 ? 10 : 1);
+                const wrong = GAME.quizAnswer + (Math.random() < 0.5 ? offset : -offset);
+                if(wrong > 0 && !choices.includes(wrong)) choices.push(wrong);
+            }
+            choices.sort(() => Math.random() - 0.5); // สลับที่
+            
+            const container = document.getElementById('quiz-choices-container');
+            container.innerHTML = '';
+            choices.forEach(c => {
+                const btn = document.createElement('button');
+                btn.className = 'quiz-btn';
+                btn.innerText = c;
+                btn.onclick = () => answerQuiz(c);
+                container.appendChild(btn);
+            });
+            
+            document.getElementById('quiz-modal').classList.add('active');
+        }
+
+        function answerQuiz(ans) {
+            document.getElementById('quiz-modal').classList.remove('active');
+            GAME.isQuizOpen = false;
+            
+            if(ans === GAME.quizAnswer) {
+                GAME.robot.state = 'buff';
+                GAME.robot.timer = 10;
+                playSFX('correct');
+                showFloatingText("ถูกต้อง! รดน้ำ x1.5", window.innerWidth/2, window.innerHeight/2, "#00E5FF");
+            } else {
+                GAME.robot.state = 'broken';
+                GAME.robot.timer = 10;
+                playSFX('wrong');
+                showFloatingText("ผิดพลาด! หุ่นยนต์พัง", window.innerWidth/2, window.innerHeight/2, "#F44336");
+                for(let i=0; i<20; i++) spawnParticle('spark', robotMesh.position.x, robotMesh.position.y+4, robotMesh.position.z);
+            }
+        }
+
+        // --- 8. VFX & UTILS ---
+        function showFloatingText(text, x, y, color) {
+            const div = document.createElement('div');
+            div.className = 'floating-text';
+            div.innerText = text; div.style.color = color;
+            div.style.left = x + 'px'; div.style.top = y + 'px';
+            document.body.appendChild(div);
+            setTimeout(() => div.remove(), 1500);
+        }
+
+        function toScreenPosition(obj, camera, offsetY = 0) {
+            const vector = new THREE.Vector3();
+            obj.getWorldPosition(vector);
+            vector.y += offsetY;
+            vector.project(camera);
+            vector.x = Math.round((vector.x + 1) * window.innerWidth / 2);
+            vector.y = Math.round((-vector.y + 1) * window.innerHeight / 2);
+            return { x: vector.x, y: vector.y, z: vector.z };
+        }
+
+        const matSpark = new THREE.MeshBasicMaterial({color: 0xFFEB3B});
+        const matWaterDrop = new THREE.MeshBasicMaterial({color: 0x00E5FF});
+        const matSmoke = new THREE.MeshBasicMaterial({color: 0xFAFAFA, transparent: true, opacity: 0.5});
+        const matLeafPart = new THREE.MeshBasicMaterial({color: 0x8BC34A});
+
+        function spawnParticle(type, x, y, z) {
+            let mesh, vx, vy, vz, life;
+            if(type === 'spark') {
+                mesh = new THREE.Mesh(new THREE.BoxGeometry(0.25,0.25,0.25), matSpark);
+                vx = (Math.random()-0.5)*0.5; vy = Math.random()*0.5+0.2; vz = (Math.random()-0.5)*0.5;
+                life = 1.0;
+            } else if(type === 'water') {
+                mesh = new THREE.Mesh(new THREE.BoxGeometry(0.2,0.2,0.2), matWaterDrop);
+                vx = 0; vy = -0.3; vz = 0; life = 1.5;
+            } else if(type === 'smoke') {
+                mesh = new THREE.Mesh(new THREE.BoxGeometry(0.8,0.8,0.8), matSmoke);
+                vx = (Math.random()-0.5)*0.08; vy = Math.random()*0.05+0.08; vz = (Math.random()-0.5)*0.08;
+                life = 2.5;
+            } else if(type === 'leaf') {
+                mesh = new THREE.Mesh(new THREE.BoxGeometry(0.3,0.3,0.3), matLeafPart);
+                vx = (Math.random()-0.5)*0.3; vy = Math.random()*0.4+0.2; vz = (Math.random()-0.5)*0.3;
+                life = 1.0;
+            }
+            mesh.position.set(x, y, z); scene.add(mesh);
+            particles.push({ mesh, vx, vy, vz, life, maxLife: life, type });
+        }
+
+        // --- 9. MAIN LOOP ---
+        const clock = new THREE.Clock();
+        
+        function animate() {
+            requestAnimationFrame(animate);
+            const dt = clock.getDelta();
+            const time = clock.getElapsedTime();
+
+            controls.update();
+
+            // ทะเลกระเพื่อม
+            if(water) {
+                const pos = water.geometry.attributes.position;
+                for (let i = 0; i < pos.count; i++) {
+                    const x = pos.getX(i); const y = pos.getY(i);
+                    pos.setZ(i, Math.sin(x*0.15 + time)*0.5 + Math.cos(y*0.15 + time)*0.5);
+                }
+                pos.needsUpdate = true;
+            }
+
+            // ต้นไม้โยก
+            trees.forEach(t => {
+                t.mesh.rotation.z = Math.sin(time*1.5 + t.offset) * 0.04;
+                t.mesh.rotation.x = Math.cos(time*1.2 + t.offset) * 0.04;
+            });
+
+            // ควันไฟ
+            if(chimneyPos && Math.random() < 0.1) spawnParticle('smoke', chimneyPos.x, chimneyPos.y, chimneyPos.z);
+
+            // UI หุ่นยนต์ และ อนิเมชัน
+            const rLabel = document.getElementById('robot-label');
+            const rPos = toScreenPosition(robotMesh, camera, 7.5);
+            
+            // ซ่อนป้ายถ้ายู่หลังกล้อง (z > 1)
+            if(rPos.z < 1) {
+                rLabel.style.display = 'block';
+                rLabel.style.left = rPos.x + 'px'; rLabel.style.top = rPos.y + 'px';
+            } else {
+                rLabel.style.display = 'none';
+            }
+
+            if(GAME.robot.timer > 0) {
+                GAME.robot.timer -= dt;
+                if(GAME.robot.timer <= 0) { GAME.robot.state = 'normal'; robotMesh.rotation.z = 0; }
+            }
+
+            if(GAME.robot.state === 'normal') {
+                rLabel.innerText = "QUIZ 🤖"; rLabel.style.background = "rgba(0,0,0,0.7)";
+                robotMesh.position.y = Math.sin(time*2)*0.3; 
+            } else if(GAME.robot.state === 'buff') {
+                rLabel.innerText = "รดน้ำ 💦"; rLabel.style.background = "#00B0FF";
+                robotMesh.rotation.y += dt*3; // หมุนติ้ว
+                if(Math.random() < 0.3) {
+                    const pIdx = Math.floor(Math.random() * GAME.activePlots);
+                    const meshPos = plotsData[pIdx].mesh.position;
+                    spawnParticle('water', meshPos.x + (Math.random()-0.5)*2, 12, meshPos.z + (Math.random()-0.5)*2);
+                }
+            } else if(GAME.robot.state === 'broken') {
+                rLabel.innerText = `พัง! (${Math.ceil(GAME.robot.timer)}s)`; rLabel.style.background = "#F44336";
+                robotMesh.position.x = -16 + Math.sin(time*40)*0.15; // สั่น
+            }
+
+            // ระบบแปลงผัก
+            const buffMult = GAME.robot.state === 'buff' ? 1.5 : 1;
+            plotsData.forEach(p => {
+                if(p.state === 'growing') {
+                    const reqTime = GAME.prices[p.cropType].time;
+                    p.progress += dt * buffMult;
+                    
+                    const pct = Math.min((p.progress / reqTime) * 100, 100);
+                    p.htmlFill.style.width = pct + '%';
+                    
+                    const scale = 0.1 + (pct/100)*0.9;
+                    if(p.cropMesh) p.cropMesh.scale.set(scale, scale, scale);
+
+                    // อัปเดตตำแหน่งหลอดโหลด
+                    const pos2D = toScreenPosition(p.mesh, camera, 2);
+                    if(pos2D.z < 1) {
+                        p.htmlCont.style.display = 'block';
+                        p.htmlCont.style.left = pos2D.x + 'px';
+                        p.htmlCont.style.top = pos2D.y + 'px';
+                        p.htmlCont.style.zIndex = Math.floor(1000 - pos2D.z*100);
+                    } else {
+                        p.htmlCont.style.display = 'none';
+                    }
+
+                    // โตเต็มที่
+                    if(p.progress >= reqTime) {
+                        p.state = 'ready';
+                        p.htmlCont.style.display = 'none';
+                        if(p.cropMesh) {
+                            p.cropMesh.scale.set(1.3, 1.3, 1.3);
+                            setTimeout(() => { if(p.cropMesh) p.cropMesh.scale.set(1, 1, 1); }, 200);
+                        }
+                    }
+                }
+            });
+
+            // อัปเดต Particles
+            for(let i = particles.length - 1; i >= 0; i--) {
+                const p = particles[i];
+                p.life -= dt;
+                if(p.life <= 0 || p.mesh.position.y < -5) { scene.remove(p.mesh); particles.splice(i, 1); continue; }
+                
+                p.mesh.position.add(new THREE.Vector3(p.vx, p.vy, p.vz));
+                
+                if(p.type === 'spark' || p.type === 'leaf') {
+                    p.vy -= dt*2; // Gravity
+                    p.mesh.rotation.x += 0.2; p.mesh.rotation.y += 0.2;
+                }
+                if(p.type === 'smoke') {
+                    const s = 1 + (p.maxLife - p.life)*0.5;
+                    p.mesh.scale.set(s,s,s);
+                    p.mesh.material.opacity = (p.life/p.maxLife)*0.5;
+                }
+            }
+
+            renderer.render(scene, camera);
+        }
+
+        // Handle Resize แบบ Responsive
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            // ปรับมุมกล้องนิดหน่อยถ้าสลับแนวตั้ง/แนวนอน
+            if(window.innerWidth < 600 && camera.position.y < 35) {
+                camera.position.set(camera.position.x, 35, 45);
+            }
+        });
+
+        // เริ่มต้น
+        createEnvironment();
+        animate();
+    </script>
+</body>
+</html>
